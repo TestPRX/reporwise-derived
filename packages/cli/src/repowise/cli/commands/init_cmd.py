@@ -171,6 +171,39 @@ def _register_mcp_with_claude(console_obj: Any, repo_path: Path) -> None:
         )
 
 
+def _register_mcp_with_codex(
+    console_obj: Any,
+    repo_path: Path,
+    *,
+    codex_setup: bool | None = None,
+) -> None:
+    """Register the repowise MCP server in project-local Codex config."""
+    from repowise.cli.mcp_config import (
+        is_codex_cli_installed,
+        is_codex_logged_in,
+        save_codex_mcp_config,
+    )
+
+    installed = is_codex_cli_installed()
+    logged_in = is_codex_logged_in() if installed else False
+
+    if codex_setup is None and not (installed and logged_in):
+        return
+
+    config_path = save_codex_mcp_config(repo_path)
+    console_obj.print(f"  [green]✓[/green] Codex MCP registered ({config_path})")
+
+    if codex_setup is True and not installed:
+        console_obj.print(
+            "  [yellow]Codex CLI was not detected; install with "
+            "'npm install -g @openai/codex' before using this config.[/yellow]"
+        )
+    elif codex_setup is True and not logged_in:
+        console_obj.print(
+            "  [yellow]Codex CLI is not logged in; run 'codex login' before using this config.[/yellow]"
+        )
+
+
 def _maybe_generate_claude_md(
     console_obj: Any,
     repo_path: Path,
@@ -496,6 +529,7 @@ def _workspace_init(
     commit_limit: int | None,
     follow_renames: bool,
     no_claude_md: bool,
+    codex_setup: bool | None,
     include_submodules: bool,
     # Generation params (passed through from init_command)
     provider_name: str | None = None,
@@ -784,6 +818,7 @@ def _workspace_init(
         save_mcp_config(repo.path)
         save_root_mcp_config(repo.path)
         _maybe_generate_claude_md(console, repo.path, no_claude_md=no_claude_md)
+        _register_mcp_with_codex(console, repo.path, codex_setup=codex_setup)
 
         # Persist provider/model config per-repo when doing full generation
         if not index_only and provider is not None:
@@ -978,6 +1013,12 @@ def _workspace_init(
     help="Skip generating CLAUDE.md. Saves 'editor_files.claude_md: false' to config.",
 )
 @click.option(
+    "--codex/--no-codex",
+    "codex_setup",
+    default=None,
+    help="Generate project-local Codex MCP config (default: auto when Codex CLI is logged in).",
+)
+@click.option(
     "--include-submodules",
     is_flag=True,
     default=False,
@@ -1009,6 +1050,7 @@ def init_command(
     commit_limit: int | None,
     follow_renames: bool,
     no_claude_md: bool,
+    codex_setup: bool | None,
     include_submodules: bool,
     init_all: bool,
 ) -> None:
@@ -1056,6 +1098,7 @@ def init_command(
             commit_limit=commit_limit,
             follow_renames=follow_renames,
             no_claude_md=no_claude_md,
+            codex_setup=codex_setup,
             include_submodules=include_submodules,
             provider_name=provider_name,
             model=model,
@@ -1543,6 +1586,7 @@ def init_command(
     save_mcp_config(repo_path)
     save_root_mcp_config(repo_path)
     _register_mcp_with_claude(console, repo_path)
+    _register_mcp_with_codex(console, repo_path, codex_setup=codex_setup)
 
     _maybe_generate_claude_md(console, repo_path, no_claude_md=no_claude_md)
 

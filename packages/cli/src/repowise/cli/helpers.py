@@ -56,6 +56,20 @@ def resolve_repo_path(path: str | None) -> Path:
     return Path(path).resolve()
 
 
+def find_repowise_repo_root(start: Path | None = None) -> Path | None:
+    """Walk upward from *start* looking for a repo with ``.repowise``."""
+    current = (start or Path.cwd()).resolve()
+    home = Path.home().resolve()
+    for candidate in (current, *current.parents):
+        if candidate == home:
+            return None
+        if (candidate / REPOWISE_DIR).is_dir():
+            return candidate
+        if (candidate / ".git").exists():
+            return None
+    return None
+
+
 def find_workspace_root(start: Path | None = None) -> Path | None:
     """Walk up from *start* (default: cwd) looking for ``.repowise-workspace.yaml``.
 

@@ -1,6 +1,9 @@
 import json
 import re
+import subprocess
+import tomllib
 from pathlib import Path
+from typing import Any
 
 import click
 import pytest
@@ -10,6 +13,80 @@ from repowise.cli import mcp_config
 
 def _repowise_entry(repo_path: Path) -> dict:
     return mcp_config.generate_mcp_config(repo_path)["mcpServers"]
+
+
+def test_generate_codex_mcp_server_config_uses_no_path_mcp(tmp_path: Path) -> None:
+    server = mcp_config.generate_codex_mcp_server_config(tmp_path)
+
+    assert server["command"] == "repowise"
+    assert server["args"] == ["mcp"]
+    assert server["cwd"] == str(tmp_path.resolve())
+
+
+def test_save_codex_mcp_config_creates_project_config(tmp_path: Path) -> None:
+    config_path = mcp_config.save_codex_mcp_config(tmp_path)
+
+    assert config_path == tmp_path / ".codex" / "config.toml"
+    saved = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    assert saved["mcp_servers"]["repowise"]["command"] == "repowise"
+    assert saved["mcp_servers"]["repowise"]["args"] == ["mcp"]
+    assert saved["mcp_servers"]["repowise"]["cwd"] == str(tmp_path.resolve())
+
+
+def test_save_codex_mcp_config_merges_valid_existing_file(tmp_path: Path) -> None:
+    config_path = tmp_path / ".codex" / "config.toml"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text(
+        'model = "gpt-5.5"\n\n[mcp_servers.other]\ncommand = "other"\n',
+        encoding="utf-8",
+    )
+
+    mcp_config.save_codex_mcp_config(tmp_path)
+
+    saved = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    assert saved["model"] == "gpt-5.5"
+    assert saved["mcp_servers"]["other"]["command"] == "other"
+    assert saved["mcp_servers"]["repowise"]["command"] == "repowise"
+
+
+def test_save_codex_mcp_config_rejects_invalid_existing_file(tmp_path: Path) -> None:
+    config_path = tmp_path / ".codex" / "config.toml"
+    config_path.parent.mkdir(parents=True)
+    original = 'model = "gpt-5.5"\nmodel = "duplicate"\n'
+    config_path.write_text(original, encoding="utf-8")
+
+    with pytest.raises(click.ClickException, match=re.escape(str(config_path))):
+        mcp_config.save_codex_mcp_config(tmp_path)
+
+    assert config_path.read_text(encoding="utf-8") == original
+
+
+def test_codex_detection_requires_binary(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("shutil.which", lambda _cmd: None)
+
+    assert not mcp_config.is_codex_cli_installed()
+    assert not mcp_config.is_codex_logged_in()
+
+
+def test_codex_detection_uses_login_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        if args == ["codex", "--version"]:
+            return subprocess.CompletedProcess(args, 0, stdout="codex-cli 0.128.0", stderr="")
+        if args == ["codex", "login", "status"]:
+            return subprocess.CompletedProcess(
+                args, 0, stdout="Logged in using ChatGPT", stderr=""
+            )
+        return subprocess.CompletedProcess(args, 1, stdout="", stderr="")
+
+    monkeypatch.setattr("shutil.which", lambda cmd: "codex" if cmd == "codex" else None)
+    monkeypatch.setattr("subprocess.run", fake_run)
+
+    assert mcp_config.is_codex_cli_installed()
+    assert mcp_config.is_codex_logged_in()
+    assert ["codex", "login", "status"] in calls
 
 
 # ---------------------------------------------------------------------------

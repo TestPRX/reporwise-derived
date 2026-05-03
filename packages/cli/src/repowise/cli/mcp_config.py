@@ -1,9 +1,13 @@
-"""Auto-generated MCP config for Claude Code, Claude Desktop, Cursor, and Cline."""
+"""Auto-generated MCP config for Codex, Claude Code, Claude Desktop, Cursor, and Cline."""
 
 from __future__ import annotations
 
 import json
+import re
+import shutil
+import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import click
@@ -31,6 +35,39 @@ def _claude_code_settings_path() -> Path:
     return Path.home() / ".claude" / "settings.json"
 
 
+def is_codex_cli_installed() -> bool:
+    """Return True when the Codex CLI is on PATH and runnable."""
+    if not shutil.which("codex"):
+        return False
+    try:
+        result = subprocess.run(
+            ["codex", "--version"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def is_codex_logged_in() -> bool:
+    """Return True when the local Codex CLI reports an authenticated session."""
+    if not is_codex_cli_installed():
+        return False
+    try:
+        result = subprocess.run(
+            ["codex", "login", "status"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    output = f"{result.stdout}\n{result.stderr}"
+    return result.returncode == 0 and "logged in" in output.lower()
+
+
 def generate_mcp_config(repo_path: Path) -> dict:
     """Generate MCP config JSON for a repository.
 
@@ -48,6 +85,35 @@ def generate_mcp_config(repo_path: Path) -> dict:
     }
 
 
+def generate_codex_mcp_server_config(repo_path: Path) -> dict[str, object]:
+    """Generate the Codex config.toml server table for repowise."""
+    return {
+        "command": "repowise",
+        "args": ["mcp"],
+        "cwd": str(repo_path.resolve()),
+        "startup_timeout_sec": 20,
+    }
+
+
+def _toml_value(value: object) -> str:
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return f"[{', '.join(json.dumps(item) for item in value)}]"
+    raise TypeError(f"Unsupported TOML value: {value!r}")
+
+
+def _codex_mcp_server_toml(repo_path: Path) -> str:
+    lines = ["[mcp_servers.repowise]"]
+    lines.extend(
+        f"{key} = {_toml_value(value)}"
+        for key, value in generate_codex_mcp_server_config(repo_path).items()
+    )
+    return "\n".join(lines)
+
+
 def save_mcp_config(repo_path: Path) -> Path:
     """Save MCP config to .repowise/mcp.json and return the path."""
     repowise_dir = repo_path / ".repowise"
@@ -55,6 +121,46 @@ def save_mcp_config(repo_path: Path) -> Path:
     config_path = repowise_dir / "mcp.json"
     config = generate_mcp_config(repo_path)
     config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    return config_path
+
+
+def save_codex_mcp_config(repo_path: Path) -> Path:
+    """Merge the repowise MCP server into project-local .codex/config.toml."""
+    config_path = repo_path / ".codex" / "config.toml"
+    server_block = _codex_mcp_server_toml(repo_path)
+
+    try:
+        if config_path.exists():
+            existing_text = config_path.read_text(encoding="utf-8")
+            doc = tomllib.loads(existing_text)
+        else:
+            config_path.parent.mkdir(parents=True, exist_ok=True)
+            config_path.write_text(f"{server_block}\n", encoding="utf-8")
+            return config_path
+    except tomllib.TOMLDecodeError as exc:
+        raise click.ClickException(
+            f"Cannot update {config_path}: existing file is not valid TOML. "
+            "Fix or remove it and retry; no changes were written."
+        ) from exc
+
+    servers = doc.get("mcp_servers")
+    if servers is not None and not isinstance(servers, dict):
+        raise click.ClickException(
+            f"Cannot update {config_path}: [mcp_servers] must be a TOML table. "
+            "Fix or remove it and retry; no changes were written."
+        )
+    if isinstance(servers, dict):
+        repowise = servers.get("repowise")
+        if repowise is not None and not isinstance(repowise, dict):
+            raise click.ClickException(
+                f"Cannot update {config_path}: [mcp_servers.repowise] must be a TOML table. "
+                "Fix or remove it and retry; no changes were written."
+            )
+
+    table_re = re.compile(r"(?ms)^\s*\[mcp_servers\.repowise\]\s*\n.*?(?=^\s*\[|\Z)")
+    merged_text = table_re.sub("", existing_text).rstrip()
+    merged_text = f"{merged_text}\n\n{server_block}\n" if merged_text else f"{server_block}\n"
+    config_path.write_text(merged_text, encoding="utf-8")
     return config_path
 
 

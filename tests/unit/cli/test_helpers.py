@@ -10,6 +10,7 @@ import pytest
 from repowise.cli.helpers import (
     CONFIG_FILENAME,
     ensure_repowise_dir,
+    find_repowise_repo_root,
     get_db_url_for_repo,
     get_head_commit,
     get_repowise_dir,
@@ -66,6 +67,24 @@ class TestResolveRepoPath:
     def test_resolves_absolute_path(self, tmp_path):
         result = resolve_repo_path(str(tmp_path))
         assert result == tmp_path.resolve()
+
+
+class TestFindrepowiseRepoRoot:
+    def test_finds_current_repowise_dir(self, tmp_path):
+        (tmp_path / ".repowise").mkdir()
+
+        assert find_repowise_repo_root(tmp_path) == tmp_path.resolve()
+
+    def test_walks_up_to_parent_repowise_dir(self, tmp_path):
+        root = tmp_path / "repo"
+        subdir = root / "src" / "pkg"
+        (root / ".repowise").mkdir(parents=True)
+        subdir.mkdir(parents=True)
+
+        assert find_repowise_repo_root(subdir) == root.resolve()
+
+    def test_returns_none_when_missing(self, tmp_path):
+        assert find_repowise_repo_root(tmp_path) is None
 
 
 # ---------------------------------------------------------------------------

@@ -38,6 +38,7 @@ class TestCliBasics:
         assert result.exit_code == 0
         assert "--provider" in result.output
         assert "--codex" in result.output
+        assert "--agents" in result.output
         assert "--dry-run" in result.output
         assert "--skip-tests" in result.output
         assert "--reasoning" in result.output
@@ -47,6 +48,7 @@ class TestCliBasics:
         assert result.exit_code == 0
         assert "--since" in result.output
         assert "--reasoning" in result.output
+        assert "--agents" in result.output
 
     def test_search_help(self, runner):
         result = runner.invoke(cli, ["search", "--help"])

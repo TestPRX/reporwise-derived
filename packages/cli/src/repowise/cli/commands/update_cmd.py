@@ -229,6 +229,12 @@ def _workspace_update(
         "(set during `repowise init`)."
     ),
 )
+@click.option(
+    "--agents/--no-agents",
+    "agents_md",
+    default=None,
+    help="Generate managed AGENTS.md after update (default: config or enabled).",
+)
 def update_command(
     path: str | None,
     provider_name: str | None,
@@ -242,6 +248,7 @@ def update_command(
     repo_alias: str | None,
     index_only: bool = False,
     docs_flag: bool | None = None,
+    agents_md: bool | None = None,
     concurrency: int = 5,
 ) -> None:
     """Incrementally update wiki pages for files changed since last sync.
@@ -769,6 +776,15 @@ def update_command(
             run_async(_update_claude_md())
         except Exception:
             pass  # CLAUDE.md update must never fail the update command
+
+    # ---- AGENTS.md (best-effort) ----
+    try:
+        from repowise.cli.editor_files import should_generate_editor_file, write_agents_md
+
+        if should_generate_editor_file(repo_path, "agents_md", override=agents_md):
+            run_async(write_agents_md(repo_path))
+    except Exception:
+        pass  # AGENTS.md update must never fail the update command
 
     # Update state
     state["last_sync_commit"] = head

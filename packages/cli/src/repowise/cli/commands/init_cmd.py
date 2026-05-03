@@ -214,24 +214,13 @@ def _maybe_generate_claude_md(
     no_claude_md: bool = False,
 ) -> None:
     """Generate CLAUDE.md if enabled in config and not opted out."""
+    from repowise.cli.editor_files import set_editor_file_enabled
+
+    if no_claude_md:
+        set_editor_file_enabled(repo_path, "claude_md", False)
+        return
     cfg = load_config(repo_path)
     enabled = cfg.get("editor_files", {}).get("claude_md", True)
-    if no_claude_md:
-        # Persist opt-out so 'repowise update' respects it
-        ef_cfg = dict(cfg.get("editor_files", {}))
-        ef_cfg["claude_md"] = False
-        cfg["editor_files"] = ef_cfg
-        try:
-            import yaml  # type: ignore[import-untyped]
-
-            cfg_path = repo_path / ".repowise" / "config.yaml"
-            cfg_path.write_text(
-                yaml.dump(cfg, default_flow_style=False, sort_keys=False),
-                encoding="utf-8",
-            )
-        except ImportError:
-            pass
-        return
     if not enabled:
         return
     try:
@@ -242,32 +231,37 @@ def _maybe_generate_claude_md(
         console_obj.print(f"  [yellow].claude/CLAUDE.md skipped: {exc}[/yellow]")
 
 
+def _maybe_generate_agents_md(
+    console_obj: Any,
+    repo_path: Path,
+    *,
+    agents_md: bool | None = None,
+) -> None:
+    """Generate AGENTS.md if enabled in config and not opted out."""
+    from repowise.cli.editor_files import should_generate_editor_file
+
+    if not should_generate_editor_file(repo_path, "agents_md", override=agents_md):
+        return
+    try:
+        with console_obj.status("  Generating AGENTS.md…", spinner="dots"):
+            run_async(_write_agents_md_async(repo_path))
+        console_obj.print("  [green]✓[/green] AGENTS.md updated")
+    except Exception as exc:
+        console_obj.print(f"  [yellow]AGENTS.md skipped: {exc}[/yellow]")
+
+
 async def _write_claude_md_async(repo_path: Path) -> None:
     """Fetch data from DB and write CLAUDE.md (async helper)."""
-    from repowise.cli.helpers import get_db_url_for_repo
-    from repowise.core.generation.editor_files import ClaudeMdGenerator, EditorFileDataFetcher
-    from repowise.core.persistence import (
-        create_engine,
-        create_session_factory,
-        get_session,
-        init_db,
-    )
-    from repowise.core.persistence.crud import get_repository_by_path
+    from repowise.cli.editor_files import write_claude_md
 
-    url = get_db_url_for_repo(repo_path)
-    engine = create_engine(url)
-    await init_db(engine)
-    sf = create_session_factory(engine)
-    try:
-        async with get_session(sf) as session:
-            repo = await get_repository_by_path(session, str(repo_path))
-            if repo is None:
-                return  # Not indexed yet — skip silently
-            fetcher = EditorFileDataFetcher(session, repo.id, repo_path)
-            data = await fetcher.fetch()
-    finally:
-        await engine.dispose()
-    ClaudeMdGenerator().write(repo_path, data)
+    await write_claude_md(repo_path)
+
+
+async def _write_agents_md_async(repo_path: Path) -> None:
+    """Fetch data from DB and write AGENTS.md (async helper)."""
+    from repowise.cli.editor_files import write_agents_md
+
+    await write_agents_md(repo_path)
 
 
 # ---------------------------------------------------------------------------
@@ -532,6 +526,7 @@ def _workspace_init(
     commit_limit: int | None,
     follow_renames: bool,
     no_claude_md: bool,
+    agents_md: bool | None,
     codex_setup: bool | None,
     include_submodules: bool,
     # Generation params (passed through from init_command)
@@ -821,6 +816,7 @@ def _workspace_init(
         save_mcp_config(repo.path)
         save_root_mcp_config(repo.path)
         _maybe_generate_claude_md(console, repo.path, no_claude_md=no_claude_md)
+        _maybe_generate_agents_md(console, repo.path, agents_md=agents_md)
         _register_mcp_with_codex(console, repo.path, codex_setup=codex_setup)
 
         # Persist provider/model config per-repo when doing full generation
@@ -1016,6 +1012,12 @@ def _workspace_init(
     help="Skip generating CLAUDE.md. Saves 'editor_files.claude_md: false' to config.",
 )
 @click.option(
+    "--agents/--no-agents",
+    "agents_md",
+    default=None,
+    help="Generate managed AGENTS.md (default: config or enabled).",
+)
+@click.option(
     "--codex/--no-codex",
     "codex_setup",
     default=None,
@@ -1053,6 +1055,7 @@ def init_command(
     commit_limit: int | None,
     follow_renames: bool,
     no_claude_md: bool,
+    agents_md: bool | None,
     codex_setup: bool | None,
     include_submodules: bool,
     init_all: bool,
@@ -1101,6 +1104,7 @@ def init_command(
             commit_limit=commit_limit,
             follow_renames=follow_renames,
             no_claude_md=no_claude_md,
+            agents_md=agents_md,
             codex_setup=codex_setup,
             include_submodules=include_submodules,
             provider_name=provider_name,
@@ -1592,6 +1596,7 @@ def init_command(
     _register_mcp_with_codex(console, repo_path, codex_setup=codex_setup)
 
     _maybe_generate_claude_md(console, repo_path, no_claude_md=no_claude_md)
+    _maybe_generate_agents_md(console, repo_path, agents_md=agents_md)
 
     # ---- State (always) ----
     # Even in index-only mode we persist `last_sync_commit` so that a

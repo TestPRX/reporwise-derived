@@ -292,6 +292,13 @@ def save_config(
 # ---------------------------------------------------------------------------
 
 
+def _is_codex_cli_available() -> bool:
+    """Check if the Codex CLI binary is available."""
+    import shutil
+
+    return shutil.which("codex") is not None
+
+
 def resolve_provider(
     provider_name: str | None,
     model: str | None,
@@ -355,6 +362,8 @@ def resolve_provider(
         base_url = _resolve_base_url(provider_name)
         if base_url:
             kwargs["base_url"] = base_url
+        if provider_name == "codex_cli" and repo_path is not None:
+            kwargs["repo_path"] = repo_path
 
         # Pass API key from environment if available
         if provider_name == "anthropic" and os.environ.get("ANTHROPIC_API_KEY"):
@@ -433,7 +442,10 @@ def resolve_provider(
 
     raise click.ClickException(
         "No provider configured. Use --provider, set REPOWISE_PROVIDER, "
-        "or set ANTHROPIC_API_KEY / OPENAI_API_KEY / OPENROUTER_API_KEY / OLLAMA_BASE_URL / GEMINI_API_KEY / GOOGLE_API_KEY / DEEPSEEK_API_KEY / LITELLM_API_KEY."
+        "or set ANTHROPIC_API_KEY / OPENAI_API_KEY / OPENROUTER_API_KEY / "
+        "OLLAMA_BASE_URL / GEMINI_API_KEY / GOOGLE_API_KEY / DEEPSEEK_API_KEY / "
+        "LITELLM_API_KEY. Use REPOWISE_PROVIDER=codex_cli to use an authenticated "
+        "Codex CLI subscription."
     )
 
 
@@ -475,6 +487,14 @@ def validate_provider_config(provider_name: str | None = None) -> list[str]:
     }
 
     if provider_name:
+        if provider_name == "codex_cli":
+            if not _is_codex_cli_available():
+                warnings.append(
+                    "Provider 'codex_cli' requires the Codex CLI. "
+                    "Install it with: npm install -g @openai/codex"
+                )
+            return warnings
+
         # Validate specific provider
         if provider_name not in provider_env_vars:
             warnings.append(f"Unknown provider '{provider_name}' - cannot validate configuration")

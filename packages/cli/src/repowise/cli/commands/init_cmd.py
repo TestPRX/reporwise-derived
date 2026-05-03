@@ -911,7 +911,7 @@ def _workspace_init(
     default=None,
     help=(
         "LLM provider name (anthropic, openai, openrouter, gemini, "
-        "deepseek, ollama, litellm, mock)."
+        "deepseek, ollama, litellm, codex_cli, mock)."
     ),
 )
 @click.option("--model", default=None, help="Model identifier override.")

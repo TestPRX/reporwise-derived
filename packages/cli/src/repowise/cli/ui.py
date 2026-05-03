@@ -281,6 +281,7 @@ _PROVIDER_DEFAULTS: dict[str, str] = {
     "openai": "gpt-4.1",
     "anthropic": "claude-sonnet-4-6",
     "deepseek": "deepseek-v4-flash",
+    "codex_cli": "codex_cli/default",
     "ollama": "llama3.2",
     "openrouter": "anthropic/claude-sonnet-4.6",
     "litellm": "groq/llama-3.1-70b-versatile",
@@ -291,6 +292,7 @@ _PROVIDER_ENV: dict[str, str] = {
     "openai": "OPENAI_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
+    "codex_cli": "__CODEX_CLI__",
     "ollama": "OLLAMA_BASE_URL",
     "openrouter": "OPENROUTER_API_KEY",
 }
@@ -300,6 +302,7 @@ _PROVIDER_SIGNUP: dict[str, str] = {
     "openai": "https://platform.openai.com/api-keys",
     "anthropic": "https://console.anthropic.com/settings/keys",
     "deepseek": "https://platform.deepseek.com/api_keys",
+    "codex_cli": "https://developers.openai.com/codex/cli",
     "ollama": "https://ollama.com/download",
     "openrouter": "https://openrouter.ai/keys",
 }
@@ -454,11 +457,16 @@ def interactive_mode_select(console: Console) -> str:
 
 def _detect_provider_status() -> dict[str, str]:
     """Return {provider: env_var_name} for providers whose key is set."""
+    import shutil
+
     status: dict[str, str] = {}
     for prov, env_var in _PROVIDER_ENV.items():
         if prov == "gemini":
             if os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
                 status[prov] = env_var
+        elif prov == "codex_cli":
+            if shutil.which("codex"):
+                status[prov] = "codex CLI"
         elif os.environ.get(env_var):
             status[prov] = env_var
     return status
@@ -491,12 +499,21 @@ def interactive_provider_select(
     table.add_column("Default Model", style="dim")
 
     for idx, prov in enumerate(providers, 1):
-        status_text = f"[{OK}]✓ API key set[/]" if prov in detected else "[dim]✗ no key[/dim]"
+        if prov == "codex_cli":
+            status_text = (
+                f"[{OK}]✓ codex CLI found[/]"
+                if prov in detected
+                else "[dim]✗ codex CLI not found[/dim]"
+            )
+        else:
+            status_text = f"[{OK}]✓ API key set[/]" if prov in detected else "[dim]✗ no key[/dim]"
         default_model = _PROVIDER_DEFAULTS.get(prov, "")
         # Mark gemini as recommended
         label = prov
         if prov == "gemini":
             label = f"{prov} [dim](recommended)[/dim]"
+        elif prov == "codex_cli":
+            label = f"{prov} [dim](uses Codex CLI auth)[/dim]"
         table.add_row(f"[{idx}]", label, status_text, default_model)
 
     console.print()
@@ -522,6 +539,17 @@ def interactive_provider_select(
 
     # --- inline API key entry if missing ---
     if chosen not in detected:
+        if chosen == "codex_cli":
+            console.print()
+            console.print(
+                "  [bold]codex_cli[/bold] requires the Codex CLI on PATH "
+                "and an authenticated Codex session."
+            )
+            console.print(f"  Install CLI: [{BRAND}]npm install -g @openai/codex[/]")
+            console.print(f"  Authenticate: [{BRAND}]codex login[/]")
+            console.print()
+            console.print(f"  [{WARN}]Codex CLI not detected. Please install and retry, or select another provider.[/]")
+            return interactive_provider_select(console, model_flag, repo_path=repo_path)
         env_var = _PROVIDER_ENV[chosen]
         signup_url = _PROVIDER_SIGNUP.get(chosen, "")
         console.print()

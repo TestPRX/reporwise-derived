@@ -297,6 +297,19 @@ class TestValidateProviderConfig:
         assert len(warnings) == 1
         assert "unknown provider" in warnings[0].lower()
 
+    def test_codex_cli_valid_when_binary_exists(self, monkeypatch):
+        monkeypatch.setattr("shutil.which", lambda cmd: "codex" if cmd == "codex" else None)
+
+        assert validate_provider_config("codex_cli") == []
+
+    def test_codex_cli_missing_binary(self, monkeypatch):
+        monkeypatch.setattr("shutil.which", lambda _cmd: None)
+
+        warnings = validate_provider_config("codex_cli")
+
+        assert len(warnings) == 1
+        assert "Codex CLI" in warnings[0]
+
     def test_auto_detect_anthropic(self, monkeypatch):
         monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -382,3 +395,48 @@ class TestResolveProviderBaseUrl:
         assert result == "provider"
         assert captured["name"] == "ollama"
         assert captured["kwargs"].get("base_url") == "http://ollama.local:11434"
+
+
+class TestResolveCodexCliProvider:
+    @staticmethod
+    def test_env_provider_forwards_repo_path(monkeypatch, tmp_path):
+        captured: dict[str, Any] = {}
+
+        def fake_get_provider(name: str, **kwargs: Any):
+            captured["name"] = name
+            captured["kwargs"] = kwargs
+            return "provider"
+
+        monkeypatch.setattr("repowise.core.providers.get_provider", fake_get_provider)
+        monkeypatch.setattr("shutil.which", lambda cmd: "codex" if cmd == "codex" else None)
+        monkeypatch.setenv("REPOWISE_PROVIDER", "codex_cli")
+
+        result = resolve_provider(None, None, repo_path=tmp_path)
+
+        assert result == "provider"
+        assert captured["name"] == "codex_cli"
+        assert captured["kwargs"]["repo_path"] == tmp_path
+
+    @staticmethod
+    def test_config_model_passed_through(monkeypatch, tmp_path):
+        captured: dict[str, Any] = {}
+
+        def fake_get_provider(name: str, **kwargs: Any):
+            captured["name"] = name
+            captured["kwargs"] = kwargs
+            return "provider"
+
+        monkeypatch.setattr("repowise.core.providers.get_provider", fake_get_provider)
+        monkeypatch.setattr("shutil.which", lambda cmd: "codex" if cmd == "codex" else None)
+        repowise_dir = ensure_repowise_dir(tmp_path)
+        (repowise_dir / CONFIG_FILENAME).write_text(
+            "provider: codex_cli\nmodel: codex_cli/default\nembedder: mock\n",
+            encoding="utf-8",
+        )
+
+        result = resolve_provider(None, None, repo_path=tmp_path)
+
+        assert result == "provider"
+        assert captured["name"] == "codex_cli"
+        assert captured["kwargs"]["model"] == "codex_cli/default"
+        assert captured["kwargs"]["repo_path"] == tmp_path

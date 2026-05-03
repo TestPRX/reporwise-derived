@@ -22,13 +22,14 @@ The 60-second path to codebase intelligence.
 
 ## Choose your path
 
-There are three ways to set up repowise. Pick the one that fits how you work.
+There are four ways to set up repowise. Pick the one that fits how you work.
 
 | Path | Best for | Time |
 |------|----------|------|
 | [Claude Code Plugin](#path-1-claude-code-plugin) | Claude Code users | ~30 seconds |
 | [pip + Claude Code](#path-2-pip--claude-code) | Manual control + Claude Code | ~2 minutes |
-| [Standalone CLI](#path-3-standalone-cli) | No Claude Code, or CI use | ~2 minutes |
+| [pip + Codex CLI](#path-3-pip--codex-cli) | Codex users with a CLI subscription | ~2 minutes |
+| [Standalone CLI](#path-4-standalone-cli) | No AI editor, or CI use | ~2 minutes |
 
 ---
 
@@ -145,7 +146,49 @@ To verify the MCP server is connected:
 
 ---
 
-## Path 3: Standalone CLI
+## Path 3: pip + Codex CLI
+
+Use your existing Codex CLI login for generation, MCP, hooks, skills, and `AGENTS.md`.
+
+### Step 1: Install and authenticate
+
+```bash
+pip install repowise
+npm install -g @openai/codex
+codex login
+codex login status
+```
+
+### Step 2: Index your repo
+
+```bash
+cd /path/to/your-repo
+repowise init --codex --provider codex_cli --yes
+```
+
+This writes project-local `.codex/config.toml`, `.codex/hooks.json`, and managed `AGENTS.md`. It does not write to global `~/.codex/config.toml`.
+
+### Step 3: Verify Codex can see Repowise
+
+```bash
+codex mcp list
+codex exec --ephemeral --sandbox read-only --json "Return exactly OK"
+```
+
+For the local plugin and skills, add the Repowise source checkout as a marketplace and install Repowise from the Codex plugin browser:
+
+```bash
+cd /path/to/repowise
+codex plugin marketplace add .
+codex
+/plugins
+```
+
+See [Codex Integration →](codex) for hooks, provider behavior, and plugin details.
+
+---
+
+## Path 4: Standalone CLI
 
 Use repowise without Claude Code — with the web dashboard, REST API, or any MCP-compatible editor.
 
@@ -219,4 +262,5 @@ Or in Claude Code, run `/repowise:update` — Claude detects changed files and r
 
 - [Core concepts →](concepts) — understand the four layers
 - [CLI reference →](cli-reference) — all commands and flags
-- [MCP server →](mcp-server) — connecting to Claude Code, Cursor, Cline
+- [MCP server →](mcp-server) — connecting to Claude Code, Codex, Cursor, Cline
+- [Codex integration →](codex) — Codex MCP, hooks, provider, plugin, and skills

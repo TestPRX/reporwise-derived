@@ -52,6 +52,14 @@ pip install "repowise[litellm]"      # 100+ providers via LiteLLM (Together, Gro
 pip install "repowise[all]"          # All LLM providers + PostgreSQL support
 ```
 
+For the Codex CLI provider, install `repowise` plus the Codex CLI. No LLM provider SDK or API key is required by Repowise:
+
+```bash
+pip install repowise
+npm install -g @openai/codex
+codex login
+```
+
 If you plan to use PostgreSQL instead of the default SQLite:
 
 ```bash
@@ -62,7 +70,7 @@ pip install "repowise[postgres]"
 
 - Python 3.11 or later
 - Git (repowise analyzes your repository's git history)
-- An LLM API key (for documentation generation — not needed for analysis-only mode)
+- An LLM API key or authenticated Codex CLI login (for documentation generation — not needed for analysis-only mode)
 
 ### Verify Installation
 
@@ -95,6 +103,13 @@ export OPENAI_API_KEY="sk-..."
 export GEMINI_API_KEY="..."
 ```
 
+Or use your Codex CLI subscription:
+
+```bash
+codex login status
+export REPOWISE_PROVIDER=codex_cli
+```
+
 On Windows PowerShell:
 
 ```powershell
@@ -123,7 +138,7 @@ After init completes, you have several ways to access the generated documentatio
 ```bash
 repowise search "authentication"     # Search from the terminal
 repowise serve                       # Browse in a web UI at localhost:7337
-repowise mcp                         # Connect to Claude Code, Cursor, etc.
+repowise mcp                         # Connect to Claude Code, Codex, Cursor, etc.
 ```
 
 ### What gets created
@@ -156,13 +171,13 @@ repowise init [PATH]
 1. **Ingestion** — walks every file, parses AST with tree-sitter, builds a dependency graph, indexes git history (churn, hotspots, ownership, bus factor)
 2. **Analysis** — detects dead code, extracts architectural decisions from inline markers, READMEs, and git history
 3. **Generation** — sends structured prompts to the LLM, generates file-level, module-level, and repo-level wiki pages, plus architecture diagrams
-4. **Persistence** — stores everything in `.repowise/wiki.db`, builds search indexes, generates `CLAUDE.md`
+4. **Persistence** — stores everything in `.repowise/wiki.db`, builds search indexes, generates `CLAUDE.md` and `AGENTS.md`, and writes editor MCP/hooks config where enabled
 
 **Options:**
 
 | Flag | Description |
 |------|-------------|
-| `--provider` | LLM provider: `anthropic`, `openai`, `openrouter`, `gemini`, `deepseek`, `ollama`, `litellm`, `mock`. Auto-detected from env vars if not set. |
+| `--provider` | LLM provider: `anthropic`, `openai`, `openrouter`, `gemini`, `deepseek`, `ollama`, `litellm`, `codex_cli`, `mock`. Auto-detected from env vars/config if not set. |
 | `--model` | Model name override (e.g., `claude-sonnet-4-6`, `gpt-5.4-nano`) |
 | `--embedder` | Embedder for semantic search: `gemini`, `openai`, `mock`. Auto-detected from env vars. |
 | `--index-only` | Skip LLM generation entirely. Only parse, build graph, and index git. Free. |
@@ -178,6 +193,8 @@ repowise init [PATH]
 | `--commit-limit` | Max commits to analyze per file (default: 500, max: 5000). Saved to config. |
 | `--follow-renames` | Track file renames in git history (slower but more accurate). |
 | `--no-claude-md` | Don't generate `CLAUDE.md` at the end. |
+| `--agents / --no-agents` | Generate or skip managed `AGENTS.md` for Codex. Persists the preference. |
+| `--codex / --no-codex` | Generate or skip project-local Codex `.codex/config.toml` and `.codex/hooks.json`. Auto-enabled when Codex CLI is installed and logged in. |
 | `--yes / -y` | Skip cost confirmation prompt (auto-confirms if cost > $2). |
 
 **Examples:**
@@ -188,6 +205,9 @@ repowise init
 
 # Fully automated
 repowise init --provider anthropic --model claude-sonnet-4-6 --yes
+
+# Codex CLI subscription provider + Codex project setup
+repowise init --provider codex_cli --codex --yes
 
 # Just index, no LLM cost
 repowise init --index-only
@@ -223,7 +243,7 @@ Much faster and cheaper than a full `init` — only regenerates pages for change
 2. Re-parses changed files and rebuilds the dependency graph
 3. Determines affected pages (direct changes + dependents via cascade analysis)
 4. Regenerates only those pages
-5. Updates `state.json` and `CLAUDE.md`
+5. Updates `state.json`, `CLAUDE.md`, and `AGENTS.md` where enabled
 
 **Options:**
 
@@ -235,6 +255,7 @@ Much faster and cheaper than a full `init` — only regenerates pages for change
 | `--reasoning` | Reasoning mode for supported providers: `auto`, `off`, or `minimal`. |
 | `--cascade-budget` | Max pages to regenerate per run (default: 30). Prevents runaway regeneration. |
 | `--dry-run` | Show what would be updated without regenerating. |
+| `--agents / --no-agents` | Generate or skip managed `AGENTS.md` after update. Persists the preference. |
 
 **Examples:**
 
@@ -329,7 +350,7 @@ Start the MCP (Model Context Protocol) server for AI editor integration.
 repowise mcp [PATH]
 ```
 
-This is how you connect repowise to Claude Code, Cursor, Cline, Windsurf, and other MCP-compatible editors.
+This is how you connect repowise to Claude Code, Codex, Cursor, Cline, Windsurf, and other MCP-compatible editors.
 
 **Options:**
 
@@ -483,6 +504,8 @@ repowise generate-claude-md [PATH]
 `CLAUDE.md` gives AI editors (Claude Code, Cursor, etc.) instant context about your codebase — architecture, key modules, hotspots, entry points, and conventions.
 
 If you have custom instructions at the top of your `CLAUDE.md`, they are preserved. Only the auto-generated section (between markers) is updated.
+
+`AGENTS.md` is generated by `repowise init` and `repowise update` for Codex. Use `--agents` / `--no-agents` on those commands to control it; user content outside the Repowise managed markers is preserved.
 
 **Options:**
 
@@ -778,6 +801,30 @@ repowise mcp /path/to/your-repo --transport stdio
 
 Claude Code auto-detects the `.repowise/.mcp.json` generated by `repowise init`.
 
+### Codex
+
+If Codex CLI is installed and logged in, `repowise init` automatically writes project-local Codex config. You can force or skip this behavior:
+
+```bash
+repowise init --codex
+repowise init --no-codex
+```
+
+Generated files:
+
+```text
+.codex/config.toml   # [mcp_servers.repowise], project-local only
+.codex/hooks.json    # SessionStart, UserPromptSubmit, PostToolUse
+AGENTS.md            # managed instructions with user content preserved
+```
+
+`repowise mcp` can run without a path for Codex because it resolves upward to the nearest initialized `.repowise` repo. Verify setup with:
+
+```bash
+codex mcp list
+codex exec --ephemeral --sandbox read-only --json "Return exactly OK"
+```
+
 ### Cursor / Windsurf / Cline
 
 Add an MCP server entry pointing to:
@@ -813,15 +860,15 @@ Once connected, your AI editor can:
 
 ## Proactive Context Enrichment (Hooks)
 
-Repowise automatically enriches AI agent tool calls with codebase graph context via Claude Code hooks. This is installed automatically during `repowise init` — no manual configuration required.
+Repowise automatically enriches AI agent workflows with hooks. Claude Code gets search-result graph enrichment. Codex gets session/prompt MCP guidance and post-edit freshness reminders. Setup is installed automatically during `repowise init` where the matching editor is available.
 
-Unlike MCP tools (which agents must explicitly call), hooks fire on every search automatically. Every `Grep` or `Glob` an agent runs gets graph context injected alongside the results, without the agent having to think about it.
+Unlike MCP tools (which agents must explicitly call), hooks can fire automatically. In Claude Code, broad or zero-result `Grep` and `Glob` searches can get graph context alongside the results. In Codex, `SessionStart` and `UserPromptSubmit` add concise Repowise MCP usage guidance.
 
 ### How it works
 
-#### PreToolUse Hook — Grep/Glob enrichment
+#### Claude search hook — Grep/Glob enrichment
 
-Whenever an AI agent runs `Grep` or `Glob`, repowise intercepts the call and queries the local `wiki.db` for each matching file. The enrichment is appended to the tool result before the agent sees it:
+When an AI agent gets a broad or zero-result `Grep` or `Glob` result, repowise queries the local `wiki.db` for relevant files. The enrichment is appended to the tool result before the agent sees it:
 
 | Field | What it tells the agent |
 |-------|------------------------|
@@ -830,7 +877,7 @@ Whenever an AI agent runs `Grep` or `Glob`, repowise intercepts the call and que
 | **Depends on** | What this file imports (forward dependency) |
 | **Git signals** | Hotspot status, bus factor, and owner |
 
-Average latency is ~24ms — well under the 500ms target. No LLM calls, no network requests — pure local SQLite queries against `wiki.db`.
+No LLM calls. No network requests. Pure local SQLite queries against `wiki.db`.
 
 #### PostToolUse Hook — Git commit detection
 
@@ -842,21 +889,33 @@ Wiki is stale — run `repowise update` to refresh
 
 This ensures agents are never silently working from outdated documentation.
 
-### Configuration
+#### Codex lifecycle hooks
 
-Hooks are written to `~/.claude/settings.json` automatically during `repowise init`. The installed configuration:
+Codex hooks are written to `.codex/hooks.json` and enabled through `[features] hooks = true` in `.codex/config.toml`. Repowise installs:
 
 | Hook type | Matcher | Action |
 |-----------|---------|--------|
-| `PreToolUse` | `Grep\|Glob` | Query `wiki.db` and prepend graph context to the result |
-| `PostToolUse` | `Bash` | Check for git operations and notify if wiki is stale |
+| `SessionStart` | `startup\|resume\|clear` | Add Repowise MCP workflow guidance |
+| `UserPromptSubmit` | all prompts | Add Repowise MCP workflow guidance |
+| `PostToolUse` | `Bash` | Check git operations and stale wiki state |
+| `PostToolUse` | `apply_patch\|Edit\|Write` | Remind after edits that context may need refresh |
 
-Both hooks call the `repowise-augment` console script — a standalone, import-isolated entry point that does not load the full `repowise` CLI. This keeps cold start under the 500ms target and ensures a broken environment (missing optional dep, corrupt DB, etc.) never crashes the agent: any failure exits 0 silently. The equivalent `repowise augment` Click subcommand still exists for manual debugging.
+Repowise keeps Codex hooks focused on lifecycle guidance and freshness checks rather than trying to reuse Claude-specific search enrichment.
+
+### Configuration
+
+Claude hooks are written to `~/.claude/settings.json` automatically during `repowise init`. Codex hooks are written to project-local `.codex/hooks.json`; Repowise never writes global `~/.codex/config.toml` for Codex setup.
+
+| Hook type | Matcher | Action |
+|-----------|---------|--------|
+| `PostToolUse` | `Bash\|Grep\|Glob` | Check git operations, rescue zero-result searches, and rank large search result sets |
+
+Claude Code and Codex hooks call the `repowise-augment` console script — a standalone, import-isolated entry point that does not load the full `repowise` CLI. It is designed for graceful failure: any error exits 0 silently so a repowise issue never breaks the agent.
 
 ### CLI command
 
 ```bash
-repowise-augment    # Not meant to be called manually — invoked by Claude Code hooks
+repowise-augment    # Not meant to be called manually — invoked by installed hooks
 repowise augment    # Equivalent Click subcommand, useful for manual debugging
 ```
 
@@ -1015,6 +1074,9 @@ repowise export --format markdown --output ./docs/wiki/
 ```bash
 # Re-generate with a different provider
 repowise init --provider openai --model gpt-5.4-nano --force
+
+# Use the authenticated Codex CLI subscription
+repowise init --provider codex_cli --force
 
 # Or just change the model for future updates
 # (edit .repowise/config.yaml, then:)

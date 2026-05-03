@@ -44,7 +44,7 @@ repowise init [PATH] [OPTIONS]
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--provider` | string | auto | LLM provider: `anthropic`, `openai`, `openrouter`, `gemini`, `deepseek`, `ollama`, `litellm`, `mock` |
+| `--provider` | string | auto | LLM provider: `anthropic`, `openai`, `openrouter`, `gemini`, `deepseek`, `ollama`, `litellm`, `codex_cli`, `mock` |
 | `--model` | string | — | Model override (e.g., `claude-sonnet-4-6`, `gpt-4.1`) |
 | `--embedder` | choice | auto | Embedding provider: `gemini`, `openai`, `mock` |
 | `--index-only` | flag | false | Skip LLM generation — parse, graph, git, dead code only |
@@ -61,6 +61,8 @@ repowise init [PATH] [OPTIONS]
 | `--commit-limit` | int | 500 | Max commits per file for git analysis (max 5000, saved to config) |
 | `--follow-renames` | flag | false | Track file renames in git history (saved to config) |
 | `--no-claude-md` | flag | false | Skip generating `.claude/CLAUDE.md` |
+| `--agents` / `--no-agents` | flag | config | Generate or skip managed `AGENTS.md` for Codex |
+| `--codex` / `--no-codex` | flag | auto | Generate or skip project-local Codex MCP/hooks setup |
 | `--yes` / `-y` | flag | false | Skip the cost confirmation prompt |
 
 ### Examples
@@ -77,6 +79,9 @@ repowise init --provider openai --model qwen3 --reasoning off
 
 # OpenRouter with minimal reasoning effort
 repowise init --provider openrouter --model openai/gpt-5 --reasoning minimal
+
+# Use the authenticated Codex CLI subscription
+repowise init --provider codex_cli --codex --yes
 
 # Analysis only — free, no API key needed
 repowise init --index-only
@@ -102,7 +107,7 @@ repowise init --resume
 1. **Ingestion** — parses all files with tree-sitter, builds dependency graph
 2. **Analysis** — git churn/ownership, dead code detection, decision mining
 3. **Generation** — LLM writes wiki pages at repo/module/file level (skipped with `--index-only`)
-4. **Persistence** — writes to SQLite, builds vector index, generates `.claude/CLAUDE.md`
+4. **Persistence** — writes to SQLite, builds vector index, generates `.claude/CLAUDE.md` and `AGENTS.md`, registers editor MCP/hooks config
 
 ### Provider auto-detection
 
@@ -131,6 +136,7 @@ repowise update [PATH] [OPTIONS]
 | `--reasoning` | choice | auto | Reasoning mode for supported providers: `auto`, `off`, or `minimal` |
 | `--cascade-budget` | int | auto | Max pages to regenerate from cascading changes |
 | `--dry-run` | flag | false | Show affected pages without regenerating |
+| `--agents` / `--no-agents` | flag | config | Generate or skip managed `AGENTS.md` after update |
 
 ### Examples
 
@@ -186,9 +192,11 @@ repowise mcp [PATH] [OPTIONS]
 ### Examples
 
 ```bash
-repowise mcp                              # stdio (Claude Code, Cursor, Cline)
+repowise mcp                              # stdio (Claude Code, Codex, Cursor, Cline)
 repowise mcp --transport sse --port 7338  # SSE for web clients
 ```
+
+When `PATH` is omitted, `repowise mcp` resolves upward to the nearest initialized `.repowise` repository. Codex project config uses this with `cwd` set to the repo root.
 
 See [MCP Server →](mcp-server) for editor-specific configuration.
 
@@ -398,6 +406,8 @@ repowise generate-claude-md --stdout # Preview without writing
 
 See [CLAUDE.md Generator →](claude-md-generator) for how the file is structured.
 
+`repowise init` and `repowise update` also generate managed `AGENTS.md` for Codex by default. Use `--agents` / `--no-agents` on either command to control it.
+
 ---
 
 ## `export`
@@ -433,6 +443,9 @@ Settings are saved to `.repowise/config.yaml` after the first `init`. You can ed
 provider: anthropic
 model: claude-sonnet-4-6
 embedder: gemini
+editor_files:
+  claude_md: true
+  agents_md: true
 exclude_patterns:
   - vendor/
   - "*.generated.*"

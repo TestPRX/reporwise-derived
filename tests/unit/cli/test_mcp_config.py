@@ -61,6 +61,85 @@ def test_save_codex_mcp_config_rejects_invalid_existing_file(tmp_path: Path) -> 
     assert config_path.read_text(encoding="utf-8") == original
 
 
+def test_generate_codex_hooks_config_uses_supported_events_only() -> None:
+    config = mcp_config.generate_codex_hooks_config()
+    hooks = config["hooks"]
+
+    assert set(hooks) == {"SessionStart", "UserPromptSubmit", "PostToolUse"}
+    assert hooks["SessionStart"][0]["matcher"] == "startup|resume|clear"
+    assert hooks["PostToolUse"][0]["matcher"] == "Bash"
+    assert hooks["PostToolUse"][1]["matcher"] == "apply_patch|Edit|Write"
+
+
+def test_save_codex_hooks_config_creates_hooks_json_and_feature_flag(tmp_path: Path) -> None:
+    hooks_path = mcp_config.save_codex_hooks_config(tmp_path)
+
+    assert hooks_path == tmp_path / ".codex" / "hooks.json"
+    saved_hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
+    assert "PreToolUse" not in saved_hooks["hooks"]
+    assert saved_hooks["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"] == (
+        "repowise-augment"
+    )
+
+    saved_config = tomllib.loads((tmp_path / ".codex" / "config.toml").read_text())
+    assert saved_config["features"]["hooks"] is True
+    assert "hooks" not in saved_config
+
+
+def test_save_codex_hooks_config_merges_without_duplicates(tmp_path: Path) -> None:
+    hooks_path = tmp_path / ".codex" / "hooks.json"
+    hooks_path.parent.mkdir(parents=True)
+    hooks_path.write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    "SessionStart": [
+                        {
+                            "matcher": "startup",
+                            "hooks": [{"type": "command", "command": "echo existing"}],
+                        }
+                    ]
+                },
+                "custom": {"preserved": True},
+            }
+        ),
+        encoding="utf-8",
+    )
+    config_path = tmp_path / ".codex" / "config.toml"
+    config_path.write_text("[features]\nfoo = true\n", encoding="utf-8")
+
+    mcp_config.save_codex_hooks_config(tmp_path)
+    mcp_config.save_codex_hooks_config(tmp_path)
+
+    saved_hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
+    assert saved_hooks["custom"] == {"preserved": True}
+    assert saved_hooks["hooks"]["SessionStart"][0]["matcher"] == "startup"
+    repowise_commands = [
+        hook["command"]
+        for entries in saved_hooks["hooks"].values()
+        for entry in entries
+        for hook in entry["hooks"]
+        if hook["command"] == "repowise-augment"
+    ]
+    assert len(repowise_commands) == 4
+
+    saved_config = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    assert saved_config["features"]["foo"] is True
+    assert saved_config["features"]["hooks"] is True
+
+
+def test_save_codex_hooks_config_rejects_invalid_existing_file(tmp_path: Path) -> None:
+    hooks_path = tmp_path / ".codex" / "hooks.json"
+    hooks_path.parent.mkdir(parents=True)
+    original = '{\n  "hooks": {},\n}\n'
+    hooks_path.write_text(original, encoding="utf-8")
+
+    with pytest.raises(click.ClickException, match=re.escape(str(hooks_path))):
+        mcp_config.save_codex_hooks_config(tmp_path)
+
+    assert hooks_path.read_text(encoding="utf-8") == original
+
+
 def test_codex_detection_requires_binary(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("shutil.which", lambda _cmd: None)
 

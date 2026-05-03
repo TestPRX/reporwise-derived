@@ -181,6 +181,7 @@ def _register_mcp_with_codex(
     from repowise.cli.mcp_config import (
         is_codex_cli_installed,
         is_codex_logged_in,
+        save_codex_hooks_config,
         save_codex_mcp_config,
     )
 
@@ -192,6 +193,8 @@ def _register_mcp_with_codex(
 
     config_path = save_codex_mcp_config(repo_path)
     console_obj.print(f"  [green]✓[/green] Codex MCP registered ({config_path})")
+    hooks_path = save_codex_hooks_config(repo_path)
+    console_obj.print(f"  [green]✓[/green] Codex hooks registered ({hooks_path})")
 
     if codex_setup is True and not installed:
         console_obj.print(

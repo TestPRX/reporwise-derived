@@ -95,7 +95,35 @@ def generate_codex_mcp_server_config(repo_path: Path) -> dict[str, object]:
     }
 
 
+def generate_codex_hooks_config() -> dict[str, object]:
+    """Generate project-local Codex hooks for repowise context and freshness checks."""
+    context_hook = {
+        "type": "command",
+        "command": "repowise-augment",
+        "timeout": 10,
+        "statusMessage": "Loading repowise context...",
+    }
+    freshness_hook = {
+        "type": "command",
+        "command": "repowise-augment",
+        "timeout": 10,
+        "statusMessage": "Checking repowise freshness...",
+    }
+    return {
+        "hooks": {
+            "SessionStart": [{"matcher": "startup|resume|clear", "hooks": [context_hook]}],
+            "UserPromptSubmit": [{"hooks": [context_hook]}],
+            "PostToolUse": [
+                {"matcher": "Bash", "hooks": [freshness_hook]},
+                {"matcher": "apply_patch|Edit|Write", "hooks": [freshness_hook]},
+            ],
+        }
+    }
+
+
 def _toml_value(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
     if isinstance(value, str):
         return json.dumps(value)
     if isinstance(value, int):
@@ -114,6 +142,12 @@ def _codex_mcp_server_toml(repo_path: Path) -> str:
     return "\n".join(lines)
 
 
+def _toml_table_block(table_name: str, values: dict[str, object]) -> str:
+    lines = [f"[{table_name}]"]
+    lines.extend(f"{key} = {_toml_value(value)}" for key, value in values.items())
+    return "\n".join(lines)
+
+
 def save_mcp_config(repo_path: Path) -> Path:
     """Save MCP config to .repowise/mcp.json and return the path."""
     repowise_dir = repo_path / ".repowise"
@@ -121,6 +155,43 @@ def save_mcp_config(repo_path: Path) -> Path:
     config_path = repowise_dir / "mcp.json"
     config = generate_mcp_config(repo_path)
     config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    return config_path
+
+
+def enable_codex_hooks_feature(repo_path: Path) -> Path:
+    """Enable Codex hooks in project-local .codex/config.toml without inline hooks."""
+    config_path = repo_path / ".codex" / "config.toml"
+
+    try:
+        if config_path.exists():
+            existing_text = config_path.read_text(encoding="utf-8")
+            doc = tomllib.loads(existing_text)
+        else:
+            config_path.parent.mkdir(parents=True, exist_ok=True)
+            existing_text = ""
+            doc = {}
+    except tomllib.TOMLDecodeError as exc:
+        raise click.ClickException(
+            f"Cannot update {config_path}: existing file is not valid TOML. "
+            "Fix or remove it and retry; no changes were written."
+        ) from exc
+
+    existing_features = doc.get("features", {})
+    if not isinstance(existing_features, dict):
+        raise click.ClickException(
+            f"Cannot update {config_path}: [features] must be a TOML table. "
+            "Fix or remove it and retry; no changes were written."
+        )
+
+    features = dict(existing_features)
+    features["hooks"] = True
+    feature_block = _toml_table_block("features", features)
+    table_re = re.compile(r"(?ms)^\s*\[features\]\s*\n.*?(?=^\s*\[|\Z)")
+    merged_text = table_re.sub("", existing_text).rstrip()
+    merged_text = (
+        f"{merged_text}\n\n{feature_block}\n" if merged_text else f"{feature_block}\n"
+    )
+    config_path.write_text(merged_text, encoding="utf-8")
     return config_path
 
 
@@ -162,6 +233,40 @@ def save_codex_mcp_config(repo_path: Path) -> Path:
     merged_text = f"{merged_text}\n\n{server_block}\n" if merged_text else f"{server_block}\n"
     config_path.write_text(merged_text, encoding="utf-8")
     return config_path
+
+
+def save_codex_hooks_config(repo_path: Path) -> Path:
+    """Merge repowise hooks into project-local .codex/hooks.json."""
+    hooks_path = repo_path / ".codex" / "hooks.json"
+    new_config = generate_codex_hooks_config()
+
+    if hooks_path.exists():
+        existing = _load_existing_config(hooks_path)
+    else:
+        hooks_path.parent.mkdir(parents=True, exist_ok=True)
+        existing = {}
+
+    hooks = existing.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        raise click.ClickException(
+            f"Cannot update {hooks_path}: hooks must contain a JSON object. "
+            "Fix or remove it and retry; no changes were written."
+        )
+
+    for event, entries in new_config["hooks"].items():
+        event_hooks = hooks.setdefault(event, [])
+        if not isinstance(event_hooks, list):
+            raise click.ClickException(
+                f"Cannot update {hooks_path}: hooks.{event} must contain a JSON array. "
+                "Fix or remove it and retry; no changes were written."
+            )
+        for entry in entries:
+            if not _has_repowise_hook_for_matcher(event_hooks, entry.get("matcher")):
+                event_hooks.append(entry)
+
+    hooks_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+    enable_codex_hooks_feature(repo_path)
+    return hooks_path
 
 
 def save_root_mcp_config(repo_path: Path) -> Path:
@@ -456,6 +561,17 @@ def migrate_claude_code_hooks() -> bool:
     except OSError:
         return False
     return True
+
+
+def _has_repowise_hook_for_matcher(hook_list: list, matcher: object) -> bool:
+    """Check if a repowise augment hook is registered for a matcher group."""
+    for entry in hook_list:
+        if entry.get("matcher") != matcher:
+            continue
+        for hook in entry.get("hooks", []):
+            if _is_repowise_hook(hook):
+                return True
+    return False
 
 
 def format_setup_instructions(repo_path: Path) -> str:

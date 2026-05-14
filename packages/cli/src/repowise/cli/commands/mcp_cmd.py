@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import click
 
-from repowise.cli.helpers import console, resolve_repo_path
+from repowise.cli.helpers import console, find_repowise_repo_root, resolve_repo_path
 from repowise.cli.ui import load_dotenv
 
 
@@ -38,7 +40,10 @@ def mcp_command(path: str | None, transport: str, port: int) -> None:
         repowise mcp /path/to/repo       # stdio, specific repo
         repowise mcp --transport sse     # SSE on port 7338
     """
-    repo_path = resolve_repo_path(path)
+    if path is None:
+        repo_path = find_repowise_repo_root(Path.cwd()) or resolve_repo_path(None)
+    else:
+        repo_path = resolve_repo_path(path)
     load_dotenv(repo_path)
 
     repowise_dir = repo_path / ".repowise"

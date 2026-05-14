@@ -11,6 +11,7 @@ Built-in providers:
     - deepseek    → DeepSeekProvider
     - ollama      → OllamaProvider
     - litellm     → LiteLLMProvider
+    - codex_cli   → CodexCliProvider
     - mock        → MockProvider (testing only)
 
 Custom provider registration:
@@ -43,6 +44,7 @@ _BUILTIN_PROVIDERS: dict[str, tuple[str, str]] = {
     "ollama": ("repowise.core.providers.llm.ollama", "OllamaProvider"),
     "litellm": ("repowise.core.providers.llm.litellm", "LiteLLMProvider"),
     "deepseek": ("repowise.core.providers.llm.deepseek", "DeepSeekProvider"),
+    "codex_cli": ("repowise.core.providers.llm.codex_cli", "CodexCliProvider"),
     "mock": ("repowise.core.providers.llm.mock", "MockProvider"),
 }
 
@@ -123,7 +125,7 @@ def get_provider(
         )
 
     # Attach rate limiter (skip for mock — tests should run without limits)
-    if with_rate_limiter and name != "mock":
+    if with_rate_limiter and name not in ("mock", "codex_cli"):
         config = rate_limit_config or PROVIDER_DEFAULTS.get(name)
         if config and "rate_limiter" not in kwargs:
             kwargs["rate_limiter"] = RateLimiter(config)
@@ -141,6 +143,7 @@ def get_provider(
             "openrouter": "openai",  # openrouter uses the openai package
             "deepseek": "openai",  # deepseek uses the openai package
             "litellm": "litellm",
+            "codex_cli": "@openai/codex",
         }
         package = _missing.get(name, name)
         raise ImportError(

@@ -18,7 +18,7 @@ from unittest.mock import patch
 from click.testing import CliRunner
 from rich.console import Console
 
-from repowise.cli.commands.init_cmd import _maybe_generate_claude_md
+from repowise.cli.commands.init_cmd import _maybe_generate_agents_md, _maybe_generate_claude_md
 from repowise.cli.ui import interactive_claude_md_prompt
 
 
@@ -83,3 +83,25 @@ def test_maybe_generate_skips_write_when_config_disabled(tmp_path: Path) -> None
 
     fake_write.assert_not_called()
     assert not (tmp_path / ".claude" / "CLAUDE.md").exists()
+
+
+def test_maybe_generate_agents_skips_and_persists_opt_out(tmp_path: Path) -> None:
+    (tmp_path / ".repowise").mkdir()
+
+    _maybe_generate_agents_md(_silent_console(), tmp_path, agents_md=False)
+
+    assert not (tmp_path / "AGENTS.md").exists()
+    cfg_path = tmp_path / ".repowise" / "config.yaml"
+    assert "agents_md: false" in cfg_path.read_text(encoding="utf-8")
+
+
+def test_maybe_generate_agents_respects_config_disabled(tmp_path: Path) -> None:
+    (tmp_path / ".repowise").mkdir()
+    cfg_path = tmp_path / ".repowise" / "config.yaml"
+    cfg_path.write_text("editor_files:\n  agents_md: false\n", encoding="utf-8")
+
+    with patch("repowise.cli.commands.init_cmd._write_agents_md_async") as fake_write:
+        _maybe_generate_agents_md(_silent_console(), tmp_path)
+
+    fake_write.assert_not_called()
+    assert not (tmp_path / "AGENTS.md").exists()

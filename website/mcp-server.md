@@ -7,7 +7,7 @@ nav_order: 5
 # MCP Server
 {: .no_toc }
 
-Connect repowise to Claude Code, Cursor, Cline, or any MCP-compatible editor.
+Connect repowise to Claude Code, Codex, Cursor, Cline, or any MCP-compatible editor.
 {: .fs-6 .fw-300 }
 
 ---
@@ -65,6 +65,39 @@ If you're running repowise for the current directory, you can omit the path:
 }
 ```
 
+### Codex
+
+`repowise init` auto-enables Codex setup when `codex --version` and `codex login status` succeed. You can force or skip it:
+
+```bash
+repowise init --codex
+repowise init --no-codex
+```
+
+Generated project-local files:
+
+```text
+.codex/config.toml
+.codex/hooks.json
+AGENTS.md
+```
+
+The Codex MCP config uses no-path mode:
+
+```toml
+[mcp_servers.repowise]
+command = "repowise"
+args = ["mcp"]
+cwd = "/path/to/your-repo"
+startup_timeout_sec = 20
+```
+
+In no-path mode, `repowise mcp` walks upward to the nearest initialized `.repowise` repository. Verify the setup with:
+
+```bash
+codex mcp list
+```
+
 ### Cursor
 
 Add to `.cursor/mcp.json` in your repo or `~/.cursor/mcp.json` globally:
@@ -118,13 +151,15 @@ Add to Windsurf's MCP configuration:
 
 ### stdio (default)
 
-The default transport. The MCP server runs as a subprocess of your editor, communicating over stdin/stdout. This is the correct option for Claude Code, Cursor, Cline, and Windsurf.
+The default transport. The MCP server runs as a subprocess of your editor, communicating over stdin/stdout. This is the correct option for Claude Code, Codex, Cursor, Cline, and Windsurf.
 
 ```bash
 repowise mcp                         # stdio, current directory
 repowise mcp /path/to/repo           # stdio, specific repo
 repowise mcp --transport stdio       # explicit
 ```
+
+If the path is omitted, Repowise first searches upward for `.repowise`, then falls back to the current directory. This is useful for Codex project-local config that sets `cwd`.
 
 ### SSE (Server-Sent Events)
 

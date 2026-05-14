@@ -20,6 +20,7 @@ from .context_assembler import (
     SymbolSpotlightContext,
 )
 from .editor_files import (
+    AgentsMdGenerator,
     ClaudeMdGenerator,
     DecisionSummary,
     EditorFileData,
@@ -49,6 +50,7 @@ from .page_generator import SYSTEM_PROMPTS, PageGenerator
 __all__ = [
     "GENERATION_LEVELS",
     "SYSTEM_PROMPTS",
+    "AgentsMdGenerator",
     "ApiContractContext",
     "ArchitectureDiagramContext",
     "Checkpoint",

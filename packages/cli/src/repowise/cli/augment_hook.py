@@ -1,11 +1,11 @@
-"""Standalone entry point for the Claude Code ``repowise-augment`` hook.
+"""Standalone entry point for installed AI-agent ``repowise-augment`` hooks.
 
 Hooks must never crash the agent. The full ``repowise`` CLI imports the
 entire command surface — including ``init_cmd`` → ``cost_estimator`` →
 ``core.ingestion.graph``, which pulls in ``networkx``, ``scipy``, and other
 heavy dependencies. A single missing dep (or any other import-time failure
 in any subcommand) would otherwise propagate as a non-zero exit on every
-``Grep``/``Glob``/``Bash`` tool call, spamming the agent transcript with
+``Grep``/``Glob``/``Bash``/edit tool call, spamming the agent transcript with
 tracebacks.
 
 This entry point is wired as a separate ``[project.scripts]`` console script

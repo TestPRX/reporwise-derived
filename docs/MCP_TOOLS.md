@@ -1,11 +1,11 @@
 # MCP Tools Reference
 
-repowise exposes 7 tools via the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). These tools give AI coding assistants (Claude Code, Cursor, Cline, Windsurf) structured access to your codebase intelligence — dependency graph, git history, documentation, and architectural decisions.
+repowise exposes 7 tools via the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). These tools give AI coding assistants (Claude Code, Codex, Cursor, Cline, Windsurf) structured access to your codebase intelligence — dependency graph, git history, documentation, and architectural decisions.
 
 **Start the MCP server:**
 
 ```bash
-repowise mcp --transport stdio           # for Claude Code, Cursor, etc.
+repowise mcp --transport stdio           # for Claude Code, Codex, Cursor, etc.
 repowise mcp --transport sse --port 7338 # for web clients
 ```
 
@@ -222,7 +222,7 @@ The MCP server automatically enriches responses with cross-repo intelligence:
 
 ## Proactive Hooks (Complementary)
 
-In addition to the 7 MCP tools, `repowise init` installs Claude Code hooks that provide **passive, automatic** context enrichment:
+In addition to the 7 MCP tools, `repowise init` installs Claude Code and Codex hooks that provide **passive, automatic** context:
 
 - **PreToolUse** — every `Grep`/`Glob` call is enriched with graph context (symbols, importers, dependencies, git signals) at ~24ms latency
 - **PostToolUse** — after git commits, the agent is notified when the wiki is stale

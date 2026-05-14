@@ -38,6 +38,21 @@ repowise adds `.repowise/` to your `.gitignore` automatically. The directory sho
 
 ---
 
+## Codex project files
+
+When the Codex CLI is installed and logged in, `repowise init` also writes project-local Codex files:
+
+```text
+.codex/
+├── config.toml      # [mcp_servers.repowise] and [features] hooks = true
+└── hooks.json       # SessionStart, UserPromptSubmit, PostToolUse hooks
+AGENTS.md            # Managed Codex instructions; user content is preserved
+```
+
+Use `--codex` or `--no-codex` to control `.codex/` generation. Use `--agents` or `--no-agents` to control `AGENTS.md`. Repowise does not write global `~/.codex/config.toml`.
+
+---
+
 ## `config.yaml`
 
 The main configuration file. Created after first `init`, updated when you pass `--commit-limit` or `--follow-renames` flags.
@@ -122,6 +137,20 @@ repowise init --provider openrouter --model x-ai/grok-4 --reasoning off
 
 ---
 
+### Codex CLI
+
+Use your authenticated Codex CLI subscription for generation without an OpenAI API key:
+
+```bash
+npm install -g @openai/codex
+codex login
+repowise init --provider codex_cli --codex --yes
+```
+
+`codex_cli` runs `codex exec --ephemeral --sandbox read-only --json --cd <repo> -`, reads prompts from stdin, records token usage, and reports `$0.00` Repowise cost for `codex_cli/*` models. Pass `--model` only when you want to override the Codex CLI default.
+
+---
+
 ### Gemini (Google)
 
 ```bash
@@ -178,6 +207,8 @@ If you don't pass `--provider`, repowise detects your provider by checking:
 1. `REPOWISE_PROVIDER` environment variable
 2. `provider` in `.repowise/config.yaml`
 3. API key environment variables, in order: `ANTHROPIC_API_KEY` → `OPENAI_API_KEY` → `OLLAMA_BASE_URL` → `GEMINI_API_KEY`
+
+For Codex CLI, set `REPOWISE_PROVIDER=codex_cli` or pass `--provider codex_cli`; Repowise does not auto-select it from `codex login status` because Codex setup and LLM provider selection are separate choices.
 
 ---
 
